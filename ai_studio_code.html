@@ -1,0 +1,1167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Linéa – 2D &amp; 3D Browser CAD Studio</title>
+  <meta name="description" content="Precision browser-based CAD studio for drafting 2D plans, extruding live 3D models, exporting DXF/OBJ/SVG, and sending order details to WhatsApp." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #f7f8fa;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #3b5bdb;
+      --accent-hover: #2f4bc4;
+      --emerald: #059669;
+      --danger: #dc2626;
+      color-scheme: light;
+    }
+    html[data-theme="dark"] {
+      --bg: #090b10;
+      --surface: #0d111a;
+      --surface-alt: #131926;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #1e293b;
+      --accent: #5c7cfa;
+      --accent-hover: #4c6ef5;
+      --emerald: #10b981;
+      --danger: #ef4444;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; font-family: 'DM Sans', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55; }
+    h1, h2, h3, h4, .display { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .container { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+
+    /* Top Bar */
+    header.topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 32px; }
+    .brand { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800; color: var(--text); text-decoration: none; white-space: nowrap; }
+    .nav-links { display: flex; align-items: center; gap: 28px; }
+    .nav-links a { font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap; }
+    .nav-links a:hover { color: var(--text); }
+    @media (max-width: 720px) { .nav-links { display: none; } }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 16px; border-radius: 10px; border: 1px solid transparent;
+      font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+      white-space: nowrap; transition: background .15s, border-color .15s, color .15s;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-emerald:hover { filter: brightness(0.95); }
+    .btn-ghost { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn-ghost:hover { background: var(--surface-alt); }
+    .btn-ghost.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+    .btn-danger { background: var(--danger); color: #fff; }
+
+    /* Hero */
+    .hero { position: relative; overflow: hidden; background: var(--surface); border-bottom: 1px solid var(--border); }
+    #heroCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .hero-inner { position: relative; z-index: 2; padding: 48px 0 64px; }
+    .hero-utils { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 36px; font-size: 12px; color: var(--muted); }
+    .hero h1 { font-size: clamp(34px, 5vw, 58px); line-height: 1.06; margin: 0; max-width: 780px; text-wrap: balance; letter-spacing: -0.02em; }
+    .hero h1 span { color: var(--accent); }
+    .hero p.lead { max-width: 620px; font-size: 17px; color: var(--muted); margin: 18px 0 28px; }
+    .proof-strip {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+      margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--border);
+    }
+    @media (max-width: 720px) { .proof-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .proof-val { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800; }
+    .proof-lbl { font-size: 12px; color: var(--muted); }
+
+    /* Sections & Cards */
+    section.sec { padding: 64px 0; }
+    .sec-head { margin-bottom: 28px; }
+    .sec-head h2 { font-size: clamp(24px, 3vw, 32px); margin: 0; letter-spacing: -0.02em; }
+    .sec-head p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+    .bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .span-2 { grid-column: span 2; }
+    @media (max-width: 860px) { .bento { grid-template-columns: 1fr; } .span-2 { grid-column: span 1; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
+    .card h3 { margin: 0 0 8px; font-size: 17px; }
+    .card p { margin: 0; font-size: 14px; color: var(--muted); }
+
+    /* Studio */
+    .studio-shell {
+      position: relative; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .studio-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--border);
+    }
+    .studio-tools {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--border); }
+    .seg button { border: 0; background: transparent; color: var(--muted); padding: 4px 10px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .seg button.on { background: var(--surface); color: var(--text); }
+
+    .workspace { display: grid; grid-template-columns: 1fr 1fr; height: min(65vh, 520px); min-height: 380px; }
+    .workspace.mode-2d { grid-template-columns: 1fr; }
+    .workspace.mode-3d { grid-template-columns: 1fr; }
+    @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; height: 640px; } }
+
+    .pane { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    .pane-2d { border-right: 1px solid var(--border); }
+    .workspace.mode-2d .pane-2d { border-right: 0; }
+    .workspace.mode-2d .pane-3d { display: none; }
+    .workspace.mode-3d .pane-2d { display: none; }
+    .pane canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    .dock-3d {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 10;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      border: 1px solid var(--border); border-radius: 12px; padding: 7px 12px; font-size: 12px;
+      max-width: 94%; box-shadow: 0 8px 24px rgba(0,0,0,.12);
+    }
+    .inspector {
+      display: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 14px; border-top: 1px solid var(--border);
+      background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: 12px;
+    }
+    .inspector.show { display: flex; }
+    .status-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px; background: var(--surface-alt); border-top: 1px solid var(--border);
+      font-size: 12px; color: var(--muted);
+    }
+    .lock-overlay {
+      position: absolute; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--bg) 92%, transparent); padding: 24px; text-align: center;
+    }
+    .lock-overlay.show { display: flex; }
+
+    /* Pricing & Checkout */
+    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+    @media (max-width: 900px) { .pricing-grid { grid-template-columns: 1fr; } }
+    .price-num { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 38px; font-weight: 800; margin: 12px 0; }
+    .price-num small { font-size: 14px; font-weight: 400; color: var(--muted); }
+    .chk-list { list-style: none; padding: 0; margin: 16px 0 22px; font-size: 14px; color: var(--muted); }
+    .chk-list li { margin-bottom: 8px; }
+    .chk-list li::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+
+    .field { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+    .label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .col-2 { grid-column: span 2; }
+    @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } .col-2 { grid-column: span 1; } }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface-alt); color: var(--muted); font-weight: 600; }
+
+    details.faq-item { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+    details.faq-item summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+    details.faq-item p { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+      background: rgba(2, 6, 23, 0.65); padding: 16px;
+    }
+    .modal-bg.show { display: flex; }
+    footer { border-top: 1px solid var(--border); padding: 28px 0; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a href="#" class="brand">Linéa</a>
+    <nav class="nav-links">
+      <a href="#capabilities">Capabilities</a>
+      <a href="#studio">Studio</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a href="#studio" class="btn btn-primary">Open Studio</a>
+  </div>
+</header>
+
+<section class="hero">
+  <canvas id="heroCanvas"></canvas>
+  <div class="container hero-inner">
+    <div class="hero-utils">
+      <span>10 days free trial · No card required · Runs in any browser</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn btn-ghost btn-sm" id="btnAuth">Sign in</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnTheme">Dark</button>
+      </div>
+    </div>
+
+    <h1>Design in 2D. <span>Watch it rise in 3D.</span></h1>
+    <p class="lead">A precision browser CAD studio for drafting floorplans, walls, openings, and mechanical layouts—with live WebGL 3D extrusion and instant DXF, SVG, and OBJ export.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;">
+      <a href="#studio" class="btn btn-primary">Start Drafting Now</a>
+      <a href="#pricing" class="btn btn-ghost">View Pricing &amp; Orders</a>
+    </div>
+
+    <div class="proof-strip">
+      <div><div class="proof-val mono">0.5 m / mm</div><div class="proof-lbl">Grid &amp; vertex endpoint snap</div></div>
+      <div><div class="proof-val mono">5 Formats</div><div class="proof-lbl">DXF, OBJ, SVG, PNG &amp; JSON</div></div>
+      <div><div class="proof-val">Live Split View</div><div class="proof-lbl">Simultaneous 2D plan &amp; 3D orbit</div></div>
+      <div><div class="proof-val mono">₹0 / 10 Days</div><div class="proof-lbl">Full studio trial, zero install</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="capabilities" class="sec">
+  <div class="container">
+    <div class="sec-head">
+      <h2>Precision drafting without desktop bloat</h2>
+      <p>Built for architects, students, makers, and engineers who need clean geometry fast.</p>
+    </div>
+    <div class="bento">
+      <div class="card span-2">
+        <h3>01. Precision 2D Drafting &amp; Architectural Symbols</h3>
+        <p>Draft lines, polylines, hollow wall rooms, solid blocks, circles, swing doors, and dimension callouts. Snap to grid or vertices, lock 45°/90° angles with Shift, and nudge or resize entities directly.</p>
+      </div>
+      <div class="card">
+        <h3>02. Instant 3D Extrusion</h3>
+        <p>Switch to Split or 3D mode to inspect your plan with studio lighting presets, material finishes (CAD, Plaster, Steel, Glass, Wireframe), and layer lift.</p>
+      </div>
+      <div class="card">
+        <h3>03. Multi-Format CAD Export</h3>
+        <p>Generate AutoCAD ASCII DXF files, Wavefront 3D OBJ meshes, scalable SVG plans, or PNG snapshots directly in the browser.</p>
+      </div>
+      <div class="card span-2">
+        <h3>04. Live BOQ Metrics &amp; WhatsApp Order Dispatch</h3>
+        <p>Track wall lengths and footprint areas as you draw, then attach your active design specifications directly to any subscription or custom CAD order sent to your WhatsApp.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="studio" class="sec" style="padding-top:0;">
+  <div class="container">
+    <div class="sec-head" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;">
+      <div>
+        <h2>The Studio</h2>
+        <p>Draw in 2D on the left, orbit your extruded 3D model on the right.</p>
+      </div>
+      <a href="#pricing" id="btnAttachOrder" class="btn btn-ghost btn-sm">Send Active Design in Order</a>
+    </div>
+
+    <div class="studio-shell" id="studioShell">
+      <div class="lock-overlay" id="lockOverlay">
+        <div class="card" style="max-width:420px;">
+          <h3>Your 10-day free trial has ended</h3>
+          <p style="margin:8px 0 16px;">Subscribe below to unlock unlimited drafting, 3D extrusion, and CAD exports.</p>
+          <a href="#pricing" class="btn btn-primary">See Plans</a>
+        </div>
+      </div>
+
+      <div class="studio-bar">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <select id="selPreset" class="field" style="width:auto;padding:5px 10px;font-size:12px;font-weight:600;">
+            <option value="loft">Template: Studio Loft</option>
+            <option value="pavilion">Template: Courtyard Pavilion</option>
+            <option value="flange">Template: Mechanical Flange</option>
+            <option value="blank">Template: Blank Canvas</option>
+          </select>
+          <span id="trialLabel" class="mono" style="font-size:12px;color:var(--muted);"></span>
+        </div>
+
+        <div class="seg" id="viewSeg">
+          <button type="button" data-view="2d">2D Plan</button>
+          <button type="button" data-view="split" class="on">Split 2D / 3D</button>
+          <button type="button" data-view="3d">3D Model</button>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnDxf">DXF</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnObj">OBJ</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnSvg">SVG</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnPng">PNG</button>
+        </div>
+      </div>
+
+      <div class="studio-tools" id="toolsBar">
+        <div class="tool-group">
+          <button type="button" class="btn btn-ghost btn-sm" data-tool="select" title="Select (V)">Select</button>
+          <button type="button" class="btn btn-ghost btn-sm on" data-tool="line" title="Line (L)">Line</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tool="polyline" title="Polyline (P)">Polyline</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tool="rect" title="Rectangle (R)">Rect</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tool="circle" title="Circle (C)">Circle</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tool="door" title="Door (D)">Door</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tool="measure" title="Measure (M)">Measure</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tool="erase" title="Erase (E)">Erase</button>
+          <button type="button" class="btn btn-ghost btn-sm on" id="btnHollow" style="display:none;">Wall Room</button>
+        </div>
+        <div class="tool-group">
+          <input type="color" id="inpColor" value="#3b5bdb" title="Shape Color" style="width:28px;height:28px;border:1px solid var(--border);border-radius:6px;padding:0;background:none;cursor:pointer;" />
+          <button type="button" class="btn btn-ghost btn-sm on" id="btnSnap">Snap</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnOrtho">Ortho</button>
+          <select id="selUnit" class="field mono" style="width:auto;padding:4px 8px;font-size:12px;">
+            <option value="m">m</option>
+            <option value="cm">cm</option>
+            <option value="mm">mm</option>
+            <option value="px">px</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnUndo">Undo</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnRedo">Redo</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnClear">Clear</button>
+        </div>
+      </div>
+
+      <div class="workspace" id="workspace">
+        <div class="pane pane-2d"><canvas id="c2d"></canvas></div>
+        <div class="pane pane-3d">
+          <canvas id="c3d"></canvas>
+          <div class="dock-3d">
+            <select id="selFinish" class="field" style="width:auto;padding:3px 8px;font-size:12px;">
+              <option value="cad">Finish: CAD</option>
+              <option value="plaster">Finish: Plaster</option>
+              <option value="steel">Finish: Steel</option>
+              <option value="glass">Finish: Glass</option>
+              <option value="wire">Finish: Wireframe</option>
+            </select>
+            <select id="selLight" class="field" style="width:auto;padding:3px 8px;font-size:12px;">
+              <option value="studio">Light: Studio</option>
+              <option value="morning">Light: Morning</option>
+              <option value="sunset">Light: Sunset</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:6px;">Height <input type="range" id="rngHeight" min="20" max="200" value="90" style="width:76px;" /></label>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnCamIso">Iso</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnCamTop">Top</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnOrbit">Orbit</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector" id="inspector">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+          <strong id="inspTitle">Selected</strong>
+          <label>Height <input type="range" id="inspHeight" min="10" max="200" value="80" style="width:70px;" /></label>
+          <label>Width <input type="range" id="inspThick" min="4" max="28" value="10" style="width:60px;" /></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="inspHollow" style="display:none;">Toggle Hollow</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="inspRot">Rotate 90°</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="inspDup">Duplicate</button>
+          <button type="button" class="btn btn-danger btn-sm" id="inspDel">Delete</button>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <div class="mono" id="statusMetrics">X: 0.00 m · Y: 0.00 m · Entities: 0</div>
+        <div>Shift: 45° ortho · Arrows: nudge selected · Drag 3D to orbit</div>
+      </div>
+
+      <div id="dxfBox" style="display:none;padding:14px;border-top:1px solid var(--border);background:var(--surface-alt);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:12px;">AutoCAD DXF Output</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnCopyDxf">Copy</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnDlDxf">Download .dxf</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnCloseDxf">Close</button>
+          </div>
+        </div>
+        <textarea id="dxfOut" readonly rows="5" class="field mono" style="font-size:11px;"></textarea>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="pricing" class="sec" style="background:var(--surface);border-top:1px solid var(--border);">
+  <div class="container">
+    <div class="sec-head" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;">
+      <div>
+        <h2>Simple pricing &amp; instant WhatsApp order dispatch</h2>
+        <p>Start free. Place an order and send complete order details directly to your WhatsApp.</p>
+      </div>
+      <div class="seg">
+        <button type="button" id="billM" class="on">Monthly</button>
+        <button type="button" id="billY">Yearly · Save ₹788</button>
+      </div>
+    </div>
+
+    <div class="pricing-grid">
+      <div class="card" style="background:var(--bg);">
+        <strong>Free Trial</strong>
+        <div class="price-num">₹0 <small>/ 10 days</small></div>
+        <ul class="chk-list">
+          <li>Full 2D drafting &amp; 3D WebGL studio</li>
+          <li>DXF, OBJ, SVG &amp; PNG exports</li>
+          <li>No card required</li>
+        </ul>
+        <a href="#studio" class="btn btn-ghost" style="width:100%;">Start Free in Studio</a>
+      </div>
+
+      <div class="card" style="border-color:var(--accent);">
+        <strong id="planTitle" style="color:var(--accent);">Linéa Pro Monthly</strong>
+        <div class="price-num" id="planPrice">₹399 <small>/ month</small></div>
+        <ul class="chk-list">
+          <li>Unlimited saved projects &amp; exports</li>
+          <li>Instant UPI &amp; WhatsApp order confirmation</li>
+          <li>Cancel anytime</li>
+        </ul>
+        <button type="button" id="btnOpenOrder" class="btn btn-primary" style="width:100%;">Order &amp; Send on WhatsApp</button>
+      </div>
+
+      <div class="card" style="background:var(--bg);">
+        <h3>WhatsApp Order Receiver</h3>
+        <p style="margin-bottom:12px;">Set your WhatsApp number (with country code) to receive every order's details.</p>
+        <label class="label" for="waTarget">Your WhatsApp Number</label>
+        <input id="waTarget" type="tel" class="field mono" placeholder="e.g. 919876543210" />
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">
+          <div>UPI ID: <strong class="mono" style="color:var(--text);">priyanshu4236@fam</strong></div>
+          <div>Saved Orders: <strong class="mono" id="orderCount" style="color:var(--text);">0</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Checkout Panel -->
+    <div id="checkoutCard" class="card" style="display:none;margin-top:24px;background:var(--bg);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 id="checkoutTitle" style="margin:0;">Complete Order</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseCheckout">Close</button>
+      </div>
+      <form id="orderForm" class="form-grid">
+        <div><label class="label">Destination WhatsApp Number</label><input id="ordWa" type="tel" required class="field mono" placeholder="919876543210" /></div>
+        <div><label class="label">Customer Full Name</label><input id="ordName" type="text" required class="field" placeholder="Aarav Sharma" /></div>
+        <div><label class="label">Customer Email</label><input id="ordEmail" type="email" required class="field" placeholder="customer@example.com" /></div>
+        <div><label class="label">Customer Phone / WhatsApp</label><input id="ordPhone" type="tel" required class="field mono" placeholder="+91 98765 43210" /></div>
+        <div>
+          <label class="label">Payment Method</label>
+          <select id="ordPay" class="field">
+            <option value="UPI">UPI (priyanshu4236@fam)</option>
+            <option value="Card / Netbanking">Card / Netbanking</option>
+          </select>
+        </div>
+        <div><label class="label">UPI Transaction Ref / UTR (optional)</label><input id="ordUtr" type="text" class="field mono" placeholder="431910294812" /></div>
+        <div class="col-2"><label class="label">Order Notes (optional)</label><textarea id="ordNotes" rows="2" class="field" placeholder="Project notes or GST info..."></textarea></div>
+        <div class="col-2">
+          <label style="font-size:12px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="ordAttachDesign" checked />
+            <span>Attach active Studio drawing specs: <strong class="mono" id="ordDesignPreview"></strong></span>
+          </label>
+        </div>
+        <div id="ordError" class="col-2" style="display:none;color:var(--danger);font-size:12px;font-weight:600;"></div>
+        <div class="col-2" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;">
+          <a id="upiAppLink" href="#" class="btn btn-ghost">Pay via UPI App</a>
+          <button type="submit" class="btn btn-emerald">Save Order &amp; Prepare WhatsApp Message</button>
+        </div>
+      </form>
+
+      <div id="orderSuccess" style="display:none;margin-top:16px;padding:16px;border-radius:12px;border:1px solid var(--emerald);background:var(--surface);">
+        <strong id="ordSuccessHead" style="font-size:14px;"></strong>
+        <pre id="ordMsgPreview" class="mono" style="white-space:pre-wrap;font-size:12px;background:var(--bg);padding:12px;border-radius:8px;border:1px solid var(--border);margin:12px 0;"></pre>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;">
+          <a id="waSendNow" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-emerald">Send Order Details on WhatsApp Now</a>
+          <button type="button" id="btnCopyOrder" class="btn btn-ghost">Copy Order Text</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Order History -->
+    <div id="historyCard" class="card" style="display:none;margin-top:24px;padding:0;overflow:hidden;">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:14px;">Order History</strong>
+        <span style="font-size:12px;color:var(--muted);">Resend any order summary to WhatsApp anytime</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Order ID</th><th>Customer</th><th>Plan</th><th>Amount</th><th>Date</th><th style="text-align:right;">WhatsApp</th></tr></thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="faq" class="sec">
+  <div class="container" style="max-width:840px;">
+    <div class="sec-head"><h2>Questions</h2></div>
+    <details class="faq-item"><summary>Do I need a card for the 10-day trial?</summary><p>No. Start drawing immediately in 2D and 3D for 10 days without a card.</p></details>
+    <details class="faq-item"><summary>Can I open my drawings in AutoCAD or Blender?</summary><p>Yes. Export ASCII DXF for AutoCAD, or Wavefront OBJ 3D meshes for Blender, SketchUp, and Rhino.</p></details>
+    <details class="faq-item"><summary>How does WhatsApp order notification work?</summary><p>Enter your WhatsApp number once in Pricing. Every order generates a formatted WhatsApp message containing Order ID, customer contact, plan, amount, UPI ref, and attached drawing metrics.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;">
+    <span>© 2026 Linéa. Precision 2D &amp; 3D browser CAD.</span>
+    <div style="display:flex;gap:18px;">
+      <a href="#capabilities" style="color:inherit;text-decoration:none;">Capabilities</a>
+      <a href="#studio" style="color:inherit;text-decoration:none;">Studio</a>
+      <a href="#pricing" style="color:inherit;text-decoration:none;">Pricing</a>
+    </div>
+  </div>
+</footer>
+
+<div class="modal-bg" id="authModal">
+  <div class="card" style="width:100%;max-width:400px;">
+    <h3 style="margin-bottom:10px;">Sign in to Linéa</h3>
+    <input id="authEmail" type="email" class="field" placeholder="you@studio.com" />
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 14px;">Saved in your browser only to keep your trial session separate.</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button type="button" class="btn btn-ghost btn-sm" id="authCancel">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm" id="authSave">Continue</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  const UPI_ID = 'priyanshu4236@fam';
+
+  // Theme
+  let dark = localStorage.getItem('linea_theme') === 'dark';
+  function applyTheme() {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    $('btnTheme').textContent = dark ? 'Light' : 'Dark';
+    localStorage.setItem('linea_theme', dark ? 'dark' : 'light');
+    draw2D();
+    if (window.update3DTheme) window.update3DTheme();
+  }
+  $('btnTheme').onclick = () => { dark = !dark; applyTheme(); };
+
+  // Auth & Trial
+  let userEmail = localStorage.getItem('linea_user') || '';
+  let proUnlocked = localStorage.getItem('linea_pro') === 'true';
+  function refreshTrial() {
+    const key = 'lineaTrial_' + (userEmail || 'guest');
+    let st = Number(localStorage.getItem(key) || 0);
+    if (!st) { st = Date.now(); localStorage.setItem(key, String(st)); }
+    const left = 10 - Math.floor((Date.now() - st) / 86400000);
+    $('btnAuth').textContent = userEmail ? userEmail + ' · Sign out' : 'Sign in';
+    $('trialLabel').textContent = proUnlocked ? '· Pro active' : (left > 0 ? '· ' + left + 'd trial left' : '· trial ended');
+    $('lockOverlay').classList.toggle('show', !proUnlocked && left <= 0);
+  }
+  $('btnAuth').onclick = () => {
+    if (userEmail) { userEmail = ''; localStorage.removeItem('linea_user'); refreshTrial(); }
+    else $('authModal').classList.add('show');
+  };
+  $('authCancel').onclick = () => $('authModal').classList.remove('show');
+  $('authSave').onclick = () => {
+    const v = $('authEmail').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return;
+    userEmail = v; localStorage.setItem('linea_user', v);
+    $('ordEmail').value = v;
+    $('authModal').classList.remove('show');
+    refreshTrial();
+  };
+
+  // Hero Wireframe Backdrop
+  (function initHero(){
+    const hc = $('heroCanvas'), hx = hc.getContext('2d');
+    const V = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+    const E = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+    let t = 0, mx = 0, my = 0;
+    window.addEventListener('pointermove', (e) => {
+      mx = (e.clientX / window.innerWidth - 0.5) * 0.6;
+      my = (e.clientY / window.innerHeight - 0.5) * 0.6;
+    }, { passive: true });
+    function proj(v, sp, ox, oy, sc) {
+      const ay = t * sp + mx, ax = t * sp * 0.65 + my;
+      const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+      const x = v[0]*cy - v[2]*sy, z = v[0]*sy + v[2]*cy;
+      const y = v[1]*cx - z*sx, z2 = v[1]*sx + z*cx, f = 3.2 / (3.2 + z2 * 0.5);
+      return [ox + x*sc*f, oy + y*sc*f];
+    }
+    function tick() {
+      const w = hc.width = hc.clientWidth, h = hc.height = hc.clientHeight;
+      hx.clearRect(0, 0, w, h);
+      hx.strokeStyle = dark ? 'rgba(92,124,250,.08)' : 'rgba(59,91,219,.06)';
+      hx.lineWidth = 1;
+      for (let x = 0; x < w; x += 48) { hx.beginPath(); hx.moveTo(x,0); hx.lineTo(x,h); hx.stroke(); }
+      for (let y = 0; y < h; y += 48) { hx.beginPath(); hx.moveTo(0,y); hx.lineTo(w,y); hx.stroke(); }
+      [[.14,.32,48,.7,'#5c7cfa'],[.86,.62,64,-.55,'#22d3ee'],[.8,.2,28,1,'#818cf8']].forEach((c) => {
+        hx.strokeStyle = c[4]; hx.globalAlpha = dark ? 0.5 : 0.35; hx.lineWidth = 1.5;
+        const pts = V.map((v) => proj(v, c[3], w*c[0], h*c[1] + Math.sin(t*1.4 + c[0]*8)*8, c[2]));
+        E.forEach(([a,b]) => { hx.beginPath(); hx.moveTo(pts[a][0],pts[a][1]); hx.lineTo(pts[b][0],pts[b][1]); hx.stroke(); });
+      });
+      hx.globalAlpha = 1;
+      t += 0.008;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(tick);
+    }
+    tick();
+  })();
+
+  // CAD State
+  const PRESETS = {
+    loft: { name: 'Studio Loft', unit: 'm', height: 90, shapes: [
+      { id: '1', t: 'rect', pts: [[100,70],[480,310]], k: '#3b5bdb', th: 12, h: 95, hollow: true },
+      { id: '2', t: 'line', pts: [[300,70],[300,200]], k: '#3b5bdb', th: 10, h: 90 },
+      { id: '3', t: 'line', pts: [[300,200],[420,200]], k: '#3b5bdb', th: 10, h: 90 },
+      { id: '4', t: 'door', pts: [[160,310],[220,310]], k: '#0891b2', th: 10, h: 75 },
+      { id: '5', t: 'rect', pts: [[150,120],[250,170]], k: '#0d9488', th: 6, h: 36, hollow: false },
+      { id: '6', t: 'circle', pts: [[200,240],[235,240]], k: '#0891b2', th: 6, h: 28 },
+      { id: '7', t: 'circle', pts: [[530,130],[546,130]], k: '#4f46e5', th: 8, h: 95 },
+      { id: '8', t: 'circle', pts: [[530,250],[546,250]], k: '#4f46e5', th: 8, h: 95 }
+    ]},
+    pavilion: { name: 'Courtyard Pavilion', unit: 'm', height: 110, shapes: [
+      { id: 'p1', t: 'rect', pts: [[120,70],[520,330]], k: '#64748b', th: 12, h: 18, hollow: false },
+      { id: 'p2', t: 'circle', pts: [[320,200],[370,200]], k: '#0891b2', th: 8, h: 28 },
+      { id: 'p3', t: 'rect', pts: [[140,90],[220,310]], k: '#3b5bdb', th: 10, h: 105, hollow: true },
+      { id: 'p4', t: 'rect', pts: [[420,90],[500,310]], k: '#3b5bdb', th: 10, h: 105, hollow: true }
+    ]},
+    flange: { name: 'Mechanical Flange', unit: 'mm', height: 45, shapes: [
+      { id: 'f1', t: 'rect', pts: [[160,80],[480,320]], k: '#4f46e5', th: 8, h: 24, hollow: false },
+      { id: 'f2', t: 'circle', pts: [[320,200],[390,200]], k: '#3b5bdb', th: 8, h: 60 },
+      { id: 'f3', t: 'circle', pts: [[320,200],[350,200]], k: '#0891b2', th: 6, h: 75 },
+      { id: 'f4', t: 'circle', pts: [[195,115],[208,115]], k: '#0d9488', th: 4, h: 36 },
+      { id: 'f5', t: 'circle', pts: [[445,115],[458,115]], k: '#0d9488', th: 4, h: 36 },
+      { id: 'f6', t: 'circle', pts: [[195,285],[208,285]], k: '#0d9488', th: 4, h: 36 },
+      { id: 'f7', t: 'circle', pts: [[445,285],[458,285]], k: '#0d9488', th: 4, h: 36 }
+    ]},
+    blank: { name: 'Blank Canvas', unit: 'm', height: 80, shapes: [] }
+  };
+
+  let shapes = JSON.parse(JSON.stringify(PRESETS.loft.shapes));
+  let past = [], future = [], projectName = 'Studio Loft', unit = 'm', grid = 20, globalH = 90;
+  let tool = 'line', snap = true, ortho = false, hollowRect = true, selectedId = null, polyPts = [], draft = null;
+  let viewMode = 'split', cursorPt = [0, 0];
+
+  function fmtLen(px) {
+    const u = px / grid;
+    if (unit === 'm') return (u * 0.5).toFixed(2) + ' m';
+    if (unit === 'cm') return Math.round(u * 50) + ' cm';
+    if (unit === 'mm') return Math.round(u * 500) + ' mm';
+    return Math.round(px) + ' px';
+  }
+  function fmtArea(pxSq) {
+    const g = pxSq / (grid * grid);
+    if (unit === 'm') return (g * 0.25).toFixed(2) + ' m²';
+    if (unit === 'cm') return Math.round(g * 2500) + ' cm²';
+    if (unit === 'mm') return Math.round(g * 250000) + ' mm²';
+    return Math.round(pxSq) + ' px²';
+  }
+  function getMetrics() {
+    let wall = 0, area = 0, doors = 0;
+    shapes.forEach((s) => {
+      if (s.t === 'line') wall += Math.hypot(s.pts[1][0]-s.pts[0][0], s.pts[1][1]-s.pts[0][1]);
+      else if (s.t === 'polyline') { for (let i=0;i<s.pts.length-1;i++) wall += Math.hypot(s.pts[i+1][0]-s.pts[i][0], s.pts[i+1][1]-s.pts[i][1]); }
+      else if (s.t === 'rect') {
+        const w = Math.abs(s.pts[1][0]-s.pts[0][0]), h = Math.abs(s.pts[1][1]-s.pts[0][1]);
+        area += w * h; if (s.hollow) wall += 2*(w+h);
+      } else if (s.t === 'circle') {
+        const r = Math.hypot(s.pts[1][0]-s.pts[0][0], s.pts[1][1]-s.pts[0][1]);
+        area += Math.PI * r * r;
+      } else if (s.t === 'door') doors++;
+    });
+    return { count: shapes.length, wall: fmtLen(wall), area: fmtArea(area), doors };
+  }
+  function updateStatus() {
+    const m = getMetrics();
+    $('statusMetrics').textContent = `X: ${fmtLen(cursorPt[0])} · Y: ${fmtLen(cursorPt[1])} · Entities: ${m.count} · Walls: ${m.wall} · Footprint: ${m.area}`;
+    $('ordDesignPreview').textContent = `${projectName} (${m.count} entities · ${m.area})`;
+  }
+
+  // 2D Canvas
+  const c2 = $('c2d'), cx = c2.getContext('2d');
+  function ptFromEvent(e) {
+    const r = c2.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (tool !== 'erase') {
+      for (const s of shapes) for (const v of s.pts) if (Math.hypot(v[0]-x, v[1]-y) < 10) return [v[0], v[1]];
+      if (snap) return [Math.round(x / grid) * grid, Math.round(y / grid) * grid];
+    }
+    return [Math.round(x), Math.round(y)];
+  }
+  function orthoPt(o, p) {
+    const dx = p[0]-o[0], dy = p[1]-o[1], L = Math.hypot(dx, dy);
+    if (L < 1) return p;
+    const a = Math.round(Math.atan2(dy, dx) / (Math.PI/4)) * (Math.PI/4);
+    return [Math.round(o[0] + Math.cos(a)*L), Math.round(o[1] + Math.sin(a)*L)];
+  }
+  function drawShape2D(s, isSel) {
+    cx.save();
+    cx.strokeStyle = s.k; cx.lineWidth = Math.max(1.5, s.th * 0.32); cx.lineCap = 'round'; cx.lineJoin = 'round';
+    if (s.t === 'line' || s.t === 'measure') {
+      if (s.t === 'measure') cx.setLineDash([5, 3]);
+      cx.beginPath(); cx.moveTo(s.pts[0][0], s.pts[0][1]); cx.lineTo(s.pts[1][0], s.pts[1][1]); cx.stroke();
+      cx.setLineDash([]);
+      if (s.t === 'measure' || isSel || s === draft) {
+        const len = Math.hypot(s.pts[1][0]-s.pts[0][0], s.pts[1][1]-s.pts[0][1]);
+        cx.fillStyle = dark ? '#e2e8f0' : '#0f172a'; cx.font = '600 11px JetBrains Mono, monospace';
+        cx.fillText(fmtLen(len), (s.pts[0][0]+s.pts[1][0])/2 + 6, (s.pts[0][1]+s.pts[1][1])/2 - 6);
+      }
+    } else if (s.t === 'polyline') {
+      cx.beginPath(); cx.moveTo(s.pts[0][0], s.pts[0][1]);
+      for (let i=1;i<s.pts.length;i++) cx.lineTo(s.pts[i][0], s.pts[i][1]);
+      cx.stroke();
+    } else if (s.t === 'rect') {
+      const [a,b] = s.pts, x = Math.min(a[0],b[0]), y = Math.min(a[1],b[1]), w = Math.abs(b[0]-a[0]), h = Math.abs(b[1]-a[1]);
+      if (!s.hollow) { cx.fillStyle = s.k + '22'; cx.fillRect(x,y,w,h); }
+      cx.strokeRect(x,y,w,h);
+      if (s.hollow && w > 16 && h > 16) {
+        const ins = Math.min(s.th * 0.45, w/4, h/4);
+        cx.lineWidth = 1; cx.strokeRect(x+ins, y+ins, w-ins*2, h-ins*2);
+      }
+    } else if (s.t === 'circle') {
+      const [a,b] = s.pts, r = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      cx.beginPath(); cx.arc(a[0], a[1], r, 0, Math.PI*2);
+      cx.fillStyle = s.k + '18'; cx.fill(); cx.stroke();
+    } else if (s.t === 'door') {
+      const [a,b] = s.pts, r = Math.hypot(b[0]-a[0], b[1]-a[1]), ang = Math.atan2(b[1]-a[1], b[0]-a[0]);
+      const lx = a[0] + Math.cos(ang - Math.PI/2)*r, ly = a[1] + Math.sin(ang - Math.PI/2)*r;
+      cx.beginPath(); cx.moveTo(a[0],a[1]); cx.lineTo(lx,ly); cx.stroke();
+      cx.setLineDash([4,3]); cx.beginPath(); cx.arc(a[0],a[1],r,ang-Math.PI/2,ang); cx.stroke(); cx.setLineDash([]);
+    }
+    if (isSel) {
+      cx.strokeStyle = '#38bdf8'; cx.lineWidth = 2;
+      s.pts.forEach(([px,py]) => { cx.fillStyle='#fff'; cx.beginPath(); cx.arc(px,py,5,0,7); cx.fill(); cx.stroke(); });
+    }
+    cx.restore();
+  }
+  function draw2D() {
+    const r = c2.parentElement.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+    if (!r.width || !r.height) return;
+    c2.width = r.width * dpr; c2.height = r.height * dpr;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.fillStyle = dark ? '#0c101a' : '#fafbfd'; cx.fillRect(0, 0, r.width, r.height);
+    cx.strokeStyle = dark ? 'rgba(148,163,184,.08)' : 'rgba(15,23,42,.05)'; cx.lineWidth = 1;
+    for (let x=0;x<r.width;x+=grid) { cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,r.height); cx.stroke(); }
+    for (let y=0;y<r.height;y+=grid) { cx.beginPath(); cx.moveTo(0,y); cx.lineTo(r.width,y); cx.stroke(); }
+    shapes.forEach((s) => drawShape2D(s, s.id === selectedId));
+    if (polyPts.length) drawShape2D({ t:'polyline', pts:[...polyPts, cursorPt], k:$('inpColor').value, th:10 }, false);
+    if (draft) drawShape2D(draft, false);
+    updateStatus();
+  }
+
+  function distSeg(p, a, b) {
+    const dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy;
+    if (!l2) return Math.hypot(p[0]-a[0], p[1]-a[1]);
+    const t = Math.max(0, Math.min(1, ((p[0]-a[0])*dx + (p[1]-a[1])*dy)/l2));
+    return Math.hypot(p[0]-a[0]-t*dx, p[1]-a[1]-t*dy);
+  }
+  function hitTest(s, p) {
+    if (s.t === 'line' || s.t === 'door' || s.t === 'measure') return distSeg(p, s.pts[0], s.pts[1]) < 12;
+    if (s.t === 'polyline') { for (let i=0;i<s.pts.length-1;i++) if (distSeg(p,s.pts[i],s.pts[i+1])<12) return true; return false; }
+    if (s.t === 'rect') {
+      const [a,b] = s.pts;
+      return p[0]>=Math.min(a[0],b[0])-10 && p[0]<=Math.max(a[0],b[0])+10 && p[1]>=Math.min(a[1],b[1])-10 && p[1]<=Math.max(a[1],b[1])+10;
+    }
+    const r = Math.hypot(s.pts[1][0]-s.pts[0][0], s.pts[1][1]-s.pts[0][1]);
+    return Math.hypot(p[0]-s.pts[0][0], p[1]-s.pts[0][1]) <= r + 10;
+  }
+
+  function commit(next) { past.push(JSON.parse(JSON.stringify(shapes))); future = []; shapes = next; syncAll(); }
+  function syncInspector() {
+    const s = shapes.find((x) => x.id === selectedId);
+    $('inspector').classList.toggle('show', !!s);
+    if (!s) return;
+    $('inspTitle').textContent = 'Selected: ' + s.t;
+    $('inspHeight').value = s.h; $('inspThick').value = s.th;
+    $('inspHollow').style.display = s.t === 'rect' ? 'inline-flex' : 'none';
+  }
+  function syncAll() { draw2D(); syncInspector(); if (window.rebuild3D) window.rebuild3D(); }
+
+  let dragMove = null;
+  c2.onpointerdown = (e) => {
+    const p = ptFromEvent(e);
+    if (tool === 'erase') {
+      for (let i=shapes.length-1;i>=0;i--) if (hitTest(shapes[i], p)) { const nx = shapes.slice(); nx.splice(i,1); commit(nx); break; }
+      return;
+    }
+    if (tool === 'select') {
+      let found = null;
+      for (let i=shapes.length-1;i>=0;i--) if (hitTest(shapes[i], p)) { found = shapes[i]; break; }
+      selectedId = found ? found.id : null;
+      if (found) dragMove = { id: found.id, start: p, orig: found.pts.map((q) => [...q]) };
+      syncAll();
+      return;
+    }
+    if (tool === 'polyline') {
+      const np = (ortho || e.shiftKey) && polyPts.length ? orthoPt(polyPts[polyPts.length-1], p) : p;
+      polyPts.push(np); draw2D(); return;
+    }
+    c2.setPointerCapture(e.pointerId);
+    draft = { id: 's_'+Date.now(), t: tool, pts: [p, p], k: $('inpColor').value, th: 10, h: tool==='door'?75:globalH, hollow: tool==='rect'?hollowRect:false };
+  };
+  c2.onpointermove = (e) => {
+    let p = ptFromEvent(e);
+    cursorPt = p;
+    if (dragMove) {
+      const dx = p[0]-dragMove.start[0], dy = p[1]-dragMove.start[1];
+      const s = shapes.find((x) => x.id === dragMove.id);
+      if (s) s.pts = dragMove.orig.map(([ox,oy]) => [ox+dx, oy+dy]);
+      syncAll(); return;
+    }
+    if (draft) {
+      if ((ortho || e.shiftKey) && (draft.t==='line'||draft.t==='door'||draft.t==='measure')) p = orthoPt(draft.pts[0], p);
+      draft.pts[1] = p; draw2D();
+    } else updateStatus();
+  };
+  c2.onpointerup = () => {
+    if (dragMove) { dragMove = null; commit(JSON.parse(JSON.stringify(shapes))); return; }
+    if (draft && Math.hypot(draft.pts[1][0]-draft.pts[0][0], draft.pts[1][1]-draft.pts[0][1]) > 2) {
+      selectedId = draft.id; commit([...shapes, draft]);
+    }
+    draft = null; draw2D();
+  };
+  c2.ondblclick = () => {
+    if (tool === 'polyline' && polyPts.length >= 2) {
+      const id = 's_'+Date.now(); selectedId = id;
+      commit([...shapes, { id, t:'polyline', pts: polyPts, k:$('inpColor').value, th:10, h:globalH }]);
+      polyPts = [];
+    }
+  };
+
+  // Toolbar bindings
+  document.querySelectorAll('[data-tool]').forEach((b) => {
+    b.onclick = () => {
+      tool = b.dataset.tool; polyPts = [];
+      document.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('on', x === b));
+      $('btnHollow').style.display = tool === 'rect' ? 'inline-flex' : 'none';
+      draw2D();
+    };
+  });
+  $('btnHollow').onclick = () => { hollowRect = !hollowRect; $('btnHollow').classList.toggle('on', hollowRect); $('btnHollow').textContent = hollowRect ? 'Wall Room' : 'Solid Block'; };
+  $('btnSnap').onclick = () => { snap = !snap; $('btnSnap').classList.toggle('on', snap); };
+  $('btnOrtho').onclick = () => { ortho = !ortho; $('btnOrtho').classList.toggle('on', ortho); };
+  $('selUnit').onchange = (e) => { unit = e.target.value; syncAll(); };
+  $('btnUndo').onclick = () => { if (past.length) { future.unshift(shapes); shapes = past.pop(); selectedId = null; syncAll(); } };
+  $('btnRedo').onclick = () => { if (future.length) { past.push(shapes); shapes = future.shift(); selectedId = null; syncAll(); } };
+  $('btnClear').onclick = () => { if (shapes.length) { selectedId = null; commit([]); } };
+  $('selPreset').onchange = (e) => {
+    const p = PRESETS[e.target.value];
+    projectName = p.name; unit = p.unit; $('selUnit').value = p.unit; globalH = p.height; $('rngHeight').value = p.height;
+    past = []; future = []; selectedId = null; shapes = JSON.parse(JSON.stringify(p.shapes)); syncAll();
+  };
+
+  // Inspector bindings
+  $('inspHeight').oninput = (e) => { const s = shapes.find((x)=>x.id===selectedId); if(s){ s.h=+e.target.value; if(window.rebuild3D)window.rebuild3D(); } };
+  $('inspThick').oninput = (e) => { const s = shapes.find((x)=>x.id===selectedId); if(s){ s.th=+e.target.value; syncAll(); } };
+  $('inspHollow').onclick = () => { const s = shapes.find((x)=>x.id===selectedId); if(s){ s.hollow=!s.hollow; commit(JSON.parse(JSON.stringify(shapes))); } };
+  $('inspDel').onclick = () => { if(selectedId){ const id=selectedId; selectedId=null; commit(shapes.filter((x)=>x.id!==id)); } };
+  $('inspDup').onclick = () => {
+    const s = shapes.find((x)=>x.id===selectedId); if(!s) return;
+    const cp = JSON.parse(JSON.stringify(s)); cp.id = 's_'+Date.now(); cp.pts = cp.pts.map(([x,y])=>[x+20,y+20]);
+    selectedId = cp.id; commit([...shapes, cp]);
+  };
+  $('inspRot').onclick = () => {
+    const s = shapes.find((x)=>x.id===selectedId); if(!s) return;
+    let cx2=0, cy2=0; s.pts.forEach(([x,y])=>{cx2+=x;cy2+=y;}); cx2/=s.pts.length; cy2/=s.pts.length;
+    s.pts = s.pts.map(([x,y])=>[Math.round(cx2-(y-cy2)), Math.round(cy2+(x-cx2))]);
+    commit(JSON.parse(JSON.stringify(shapes)));
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey||e.metaKey) && k==='z') { e.preventDefault(); $('btnUndo').click(); }
+    else if ((e.ctrlKey||e.metaKey) && k==='y') { e.preventDefault(); $('btnRedo').click(); }
+    else if ((e.ctrlKey||e.metaKey) && k==='d' && selectedId) { e.preventDefault(); $('inspDup').click(); }
+    else if (selectedId && ['arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
+      e.preventDefault(); const st = e.shiftKey ? 2 : grid;
+      const dx = k==='arrowleft'?-st:k==='arrowright'?st:0, dy = k==='arrowup'?-st:k==='arrowdown'?st:0;
+      const s = shapes.find((x)=>x.id===selectedId); if(s){ s.pts=s.pts.map(([x,y])=>[x+dx,y+dy]); syncAll(); }
+    } else if (k==='v') document.querySelector('[data-tool="select"]').click();
+    else if (k==='l') document.querySelector('[data-tool="line"]').click();
+    else if (k==='p') document.querySelector('[data-tool="polyline"]').click();
+    else if (k==='r') document.querySelector('[data-tool="rect"]').click();
+    else if (k==='c') document.querySelector('[data-tool="circle"]').click();
+    else if (k==='d') document.querySelector('[data-tool="door"]').click();
+    else if (k==='m') document.querySelector('[data-tool="measure"]').click();
+    else if (k==='e') document.querySelector('[data-tool="erase"]').click();
+  });
+
+  // View Switcher
+  document.querySelectorAll('#viewSeg button').forEach((b) => {
+    b.onclick = () => {
+      viewMode = b.dataset.view;
+      document.querySelectorAll('#viewSeg button').forEach((x) => x.classList.toggle('on', x === b));
+      $('workspace').className = 'workspace' + (viewMode==='2d' ? ' mode-2d' : viewMode==='3d' ? ' mode-3d' : '');
+      $('toolsBar').style.display = viewMode === '3d' ? 'none' : 'flex';
+      setTimeout(() => { draw2D(); if (window.resize3D) window.resize3D(); }, 20);
+    };
+  });
+
+  // 3D Viewport (Three.js r128)
+  (function init3D(){
+    if (!window.THREE) return;
+    const c3 = $('c3d'), R = new THREE.WebGLRenderer({ canvas: c3, antialias: true, preserveDrawingBuffer: true });
+    R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    const S = new THREE.Scene(), C = new THREE.PerspectiveCamera(45, 1, 1, 5000);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85); S.add(hemi);
+    const key = new THREE.DirectionalLight(0xfff7ed, 1.3); key.position.set(280, 460, 260); S.add(key);
+    const rim = new THREE.DirectionalLight(0x93c5fd, 0.55); rim.position.set(-300, 200, -250); S.add(rim);
+    let gridH = null, grp = new THREE.Group(); S.add(grp);
+    let rx = 0.72, ry = 0.65, dist = 580, drag = false, px = 0, py = 0, orbit = false;
+
+    window.update3DTheme = () => {
+      const bg = dark ? 0x090c14 : 0xf1f5f9;
+      S.background = new THREE.Color(bg);
+      S.fog = new THREE.FogExp2(bg, 0.00055);
+      if (gridH) S.remove(gridH);
+      gridH = new THREE.GridHelper(1000, 40, dark ? 0x3b5bdb : 0x64748b, dark ? 0x1e293b : 0xdbe2ea);
+      S.add(gridH);
+      const lm = $('selLight').value;
+      if (lm==='morning') { key.position.set(420,320,180); key.color.setHex(0xfffbeb); }
+      else if (lm==='sunset') { key.position.set(-380,180,290); key.color.setHex(0xfdba74); }
+      else { key.position.set(280,460,260); key.color.setHex(0xfff7ed); }
+    };
+
+    function makeMat(col) {
+      const f = $('selFinish').value;
+      if (f==='wire') return new THREE.MeshStandardMaterial({ color: col, wireframe: true });
+      if (f==='steel') return new THREE.MeshStandardMaterial({ color: 0xb8c4d4, metalness: 0.85, roughness: 0.25 });
+      if (f==='glass') return new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: 0.55, roughness: 0.1 });
+      if (f==='plaster') return new THREE.MeshStandardMaterial({ color: dark ? 0xcbd5e1 : 0xe2e8f0, roughness: 0.85 });
+      return new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, metalness: 0.15 });
+    }
+
+    window.rebuild3D = () => {
+      while (grp.children.length) grp.remove(grp.children[0]);
+      if (!shapes.length) return;
+      let minX=1e9, maxX=-1e9, minY=1e9, maxY=-1e9;
+      shapes.forEach((s)=>s.pts.forEach(([x,y])=>{ minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); }));
+      const cx0=(minX+maxX)/2, cz0=(minY+maxY)/2, hf = globalH / 80;
+
+      shapes.forEach((s) => {
+        if (s.t === 'measure') return;
+        const h = Math.max(6, (s.h || 60) * hf), mat = makeMat(s.k);
+        if (s.t === 'line' || s.t === 'polyline') {
+          for (let i=0;i<s.pts.length-1;i++) {
+            const a=s.pts[i], b=s.pts[i+1], ax=a[0]-cx0, az=a[1]-cz0, bx=b[0]-cx0, bz=b[1]-cz0;
+            const L = Math.hypot(bx-ax, bz-az); if (L < 1) continue;
+            const m = new THREE.Mesh(new THREE.BoxGeometry(L, h, Math.max(4, s.th)), mat);
+            m.position.set((ax+bx)/2, h/2, (az+bz)/2); m.rotation.y = -Math.atan2(bz-az, bx-ax); grp.add(m);
+          }
+        } else if (s.t === 'rect') {
+          const [a,b]=s.pts, ax=a[0]-cx0, az=a[1]-cz0, bx=b[0]-cx0, bz=b[1]-cz0;
+          const w=Math.abs(bx-ax), d=Math.abs(bz-az), mx=(ax+bx)/2, mz=(az+bz)/2;
+          if (w<2||d<2) return;
+          if (s.hollow) {
+            const t=Math.min(s.th, Math.min(w,d)/3);
+            [[mx,Math.min(az,bz)+t/2,w,t],[mx,Math.max(az,bz)-t/2,w,t],[Math.min(ax,bx)+t/2,mz,t,d-2*t],[Math.max(ax,bx)-t/2,mz,t,d-2*t]].forEach(([wx,wz,ww,wd])=>{
+              const m=new THREE.Mesh(new THREE.BoxGeometry(ww,h,Math.max(1,wd)), mat); m.position.set(wx,h/2,wz); grp.add(m);
+            });
+          } else {
+            const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat); m.position.set(mx,h/2,mz); grp.add(m);
+          }
+        } else if (s.t === 'circle') {
+          const [a,b]=s.pts, r=Math.hypot(b[0]-a[0], b[1]-a[1]);
+          if (r<2) return;
+          const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,32), mat); m.position.set(a[0]-cx0, h/2, a[1]-cz0); grp.add(m);
+        } else if (s.t === 'door') {
+          const [a,b]=s.pts, ax=a[0]-cx0, az=a[1]-cz0, bx=b[0]-cx0, bz=b[1]-cz0, L=Math.hypot(bx-ax,bz-az);
+          if (L<4) return;
+          const m=new THREE.Mesh(new THREE.BoxGeometry(L, h, 4), new THREE.MeshStandardMaterial({ color: s.k, transparent:true, opacity:0.55 }));
+          m.position.set((ax+bx)/2, h/2, (az+bz)/2); m.rotation.y = -Math.atan2(bz-az, bx-ax); grp.add(m);
+        }
+      });
+    };
+
+    window.resize3D = () => {
+      const r = c3.parentElement.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      R.setSize(r.width, r.height, false); C.aspect = r.width / r.height; C.updateProjectionMatrix();
+    };
+    c3.onpointerdown = (e) => { drag = true; px = e.clientX; py = e.clientY; c3.setPointerCapture(e.pointerId); };
+    c3.onpointermove = (e) => { if(drag){ ry += (e.clientX-px)*0.01; rx = Math.max(0.08, Math.min(1.52, rx + (e.clientY-py)*0.01)); px=e.clientX; py=e.clientY; } };
+    c3.onpointerup = () => { drag = false; };
+    c3.onwheel = (e) => { e.preventDefault(); dist = Math.max(180, Math.min(1400, dist + e.deltaY)); };
+
+    $('selFinish').onchange = window.rebuild3D;
+    $('selLight').onchange = window.update3DTheme;
+    $('rngHeight').oninput = (e) => { globalH = +e.target.value; window.rebuild3D(); };
+    $('btnCamIso').onclick = () => { rx = 0.72; ry = 0.65; };
+    $('btnCamTop').onclick = () => { rx = 1.52; ry = 0; };
+    $('btnOrbit').onclick = () => { orbit = !orbit; $('btnOrbit').classList.toggle('on', orbit); };
+
+    function loop() {
+      if (orbit && !drag) ry += 0.008;
+      window.resize3D();
+      C.position.set(dist*Math.sin(ry)*Math.cos(rx), dist*Math.sin(rx), dist*Math.cos(ry)*Math.cos(rx));
+      C.lookAt(0, 30, 0);
+      R.render(S, C);
+      requestAnimationFrame(loop);
+    }
+    window.update3DTheme(); window.rebuild3D(); loop();
+  })();
+
+  // Exports
+  function dl(txt, name, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: mime }));
+    a.download = name; a.click();
+  }
+  function makeDXF() {
+    let o = '0\nSECTION\n2\nENTITIES\n';
+    const L = (a,b) => { o += `0\nLINE\n8\n0\n10\n${a[0]}\n20\n${-a[1]}\n11\n${b[0]}\n21\n${-b[1]}\n`; };
+    shapes.forEach((s) => {
+      if (s.t==='line') L(s.pts[0], s.pts[1]);
+      else if (s.t==='polyline') { for (let i=0;i<s.pts.length-1;i++) L(s.pts[i], s.pts[i+1]); }
+      else if (s.t==='rect') { const [a,b]=s.pts; L(a,[b[0],a[1]]); L([b[0],a[1]],b); L(b,[a[0],b[1]]); L([a[0],b[1]],a); }
+      else if (s.t==='circle') o += `0\nCIRCLE\n8\n0\n10\n${s.pts[0][0]}\n20\n${-s.pts[0][1]}\n40\n${Math.hypot(s.pts[1][0]-s.pts[0][0],s.pts[1][1]-s.pts[0][1])}\n`;
+    });
+    return o + '0\nENDSEC\n0\nEOF\n';
+  }
+  $('btnDxf').onclick = () => { $('dxfOut').value = makeDXF(); $('dxfBox').style.display = 'block'; };
+  $('btnCloseDxf').onclick = () => { $('dxfBox').style.display = 'none'; };
+  $('btnCopyDxf').onclick = () => { navigator.clipboard?.writeText($('dxfOut').value); };
+  $('btnDlDxf').onclick = () => dl($('dxfOut').value, 'linea-drawing.dxf', 'application/dxf');
+  $('btnSvg').onclick = () => {
+    const els = shapes.map((s) => {
+      if (s.t==='line') return `<line x1="${s.pts[0][0]}" y1="${s.pts[0][1]}" x2="${s.pts[1][0]}" y2="${s.pts[1][1]}" stroke="${s.k}" stroke-width="2"/>`;
+      if (s.t==='rect') { const [a,b]=s.pts; return `<rect x="${Math.min(a[0],b[0])}" y="${Math.min(a[1],b[1])}" width="${Math.abs(b[0]-a[0])}" height="${Math.abs(b[1]-a[1])}" fill="none" stroke="${s.k}" stroke-width="2"/>`; }
+      if (s.t==='circle') { const [a,b]=s.pts; return `<circle cx="${a[0]}" cy="${a[1]}" r="${Math.hypot(b[0]-a[0],b[1]-a[1])}" fill="none" stroke="${s.k}" stroke-width="2"/>`; }
+      return '';
+    }).join('');
+    dl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">${els}</svg>`, 'linea-plan.svg', 'image/svg+xml');
+  };
+  $('btnObj').onclick = () => {
+    let out = '# Linéa 3D OBJ\n', vo = 1;
+    function box(cx2,cy2,cz2,sx,sy,sz,ry){
+      const hx=sx/2,hy=sy/2,hz=sz/2,co=Math.cos(ry),si=Math.sin(ry);
+      [[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]].forEach(([vx,vy,vz])=>{
+        out += `v ${(vx*co-vz*si+cx2).toFixed(2)} ${(vy+cy2).toFixed(2)} ${(vx*si+vz*co+cz2).toFixed(2)}\n`;
+      });
+      [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]].forEach(([a,b,c,d])=>{
+        out += `f ${vo+a} ${vo+b} ${vo+c}\nf ${vo+a} ${vo+c} ${vo+d}\n`;
+      }); vo += 8;
+    }
+    shapes.forEach((s) => {
+      const h = (s.h||60)*(globalH/80);
+      if (s.t==='rect') {
+        const [a,b]=s.pts, w=Math.abs(b[0]-a[0]), d=Math.abs(b[1]-a[1]);
+        box((a[0]+b[0])/2, h/2, (a[1]+b[1])/2, w, h, d, 0);
+      } else if (s.t==='line') {
+        const [a,b]=s.pts, L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        box((a[0]+b[0])/2, h/2, (a[1]+b[1])/2, L, h, s.th, -Math.atan2(b[1]-a[1],b[0]-a[0]));
+      }
+    });
+    dl(out, 'linea-model.obj', 'text/plain');
+  };
+  $('btnPng').onclick = () => {
+    const cv = viewMode === '3d' ? $('c3d') : $('c2d');
+    const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'linea-snapshot.png'; a.click();
+  };
+
+  // Pricing, Orders & WhatsApp Dispatch
+  let yearly = false;
+  let orders = JSON.parse(localStorage.getItem('linea_orders') || '[]');
+  $('waTarget').value = localStorage.getItem('linea_wa_target') || '';
+  $('waTarget').oninput = (e) => { localStorage.setItem('linea_wa_target', e.target.value); $('ordWa').value = e.target.value; };
+
+  function setPlan(y) {
+    yearly = y;
+    $('billM').classList.toggle('on', !y); $('billY').classList.toggle('on', y);
+    $('planTitle').textContent = y ? 'Linéa Pro Annual' : 'Linéa Pro Monthly';
+    $('planPrice').innerHTML = (y ? '₹4,000' : '₹399') + ` <small>${y ? '/ year' : '/ month'}</small>`;
+    $('checkoutTitle').textContent = `Complete Order — ${y ? 'Linéa Pro Annual (₹4,000)' : 'Linéa Pro Monthly (₹399)'}`;
+    $('upiAppLink').href = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=Linea&am=${y?4000:399}&cu=INR`;
+  }
+  $('billM').onclick = () => setPlan(false);
+  $('billY').onclick = () => setPlan(true);
+
+  function openCheckout() {
+    $('checkoutCard').style.display = 'block';
+    $('orderSuccess').style.display = 'none';
+    $('ordWa').value = $('waTarget').value;
+    if (userEmail && !$('ordEmail').value) $('ordEmail').value = userEmail;
+    updateStatus();
+    $('checkoutCard').scrollIntoView({ behavior: 'smooth' });
+  }
+  $('btnOpenOrder').onclick = openCheckout;
+  $('btnAttachOrder').onclick = openCheckout;
+  $('btnCloseCheckout').onclick = () => { $('checkoutCard').style.display = 'none'; };
+
+  function formatWaMsg(o) {
+    const lines = [
+      `*New Linéa Order Details*`,
+      `Order ID: ${o.id}`,
+      `Date: ${o.date}`,
+      `Plan: ${o.plan}`,
+      `Amount: ₹${o.amount.toLocaleString('en-IN')}`,
+      ``,
+      `*Customer Details*`,
+      `Name: ${o.name}`,
+      `Email: ${o.email}`,
+      `Phone: ${o.phone}`,
+      ``,
+      `*Payment Details*`,
+      `Method: ${o.pay}`,
+      `UPI ID: ${UPI_ID}`,
+      `Transaction / UTR Ref: ${o.utr || 'Pending confirmation'}`
+    ];
+    if (o.design) lines.push('', '*Attached Studio Design*', o.design);
+    if (o.notes) lines.push('', '*Order Notes*', o.notes);
+    return lines.join('\n');
+  }
+  function waLink(o) {
+    return `https://wa.me/${String(o.wa).replace(/[^\d]/g,'')}?text=${encodeURIComponent(formatWaMsg(o))}`;
+  }
+  function renderOrders() {
+    $('orderCount').textContent = String(orders.length);
+    $('historyCard').style.display = orders.length ? 'block' : 'none';
+    $('historyBody').innerHTML = orders.map((o) => `
+      <tr>
+        <td class="mono"><strong>${o.id}</strong></td>
+        <td>${o.name}<div style="font-size:11px;color:var(--muted);">${o.phone}</div></td>
+        <td>${o.plan}</td>
+        <td class="mono">₹${o.amount.toLocaleString('en-IN')}</td>
+        <td>${o.date}</td>
+        <td style="text-align:right;"><a href="${waLink(o)}" target="_blank" rel="noopener noreferrer" class="btn btn-emerald btn-sm">Send</a></td>
+      </tr>
+    `).join('');
+  }
+
+  $('orderForm').onsubmit = (e) => {
+    e.preventDefault();
+    const wa = $('ordWa').value.replace(/[^\d]/g, '');
+    if (wa.length < 10) { $('ordError').textContent = 'Enter a valid WhatsApp number with country code.'; $('ordError').style.display = 'block'; return; }
+    $('ordError').style.display = 'none';
+    localStorage.setItem('linea_wa_target', $('ordWa').value);
+    $('waTarget').value = $('ordWa').value;
+    const m = getMetrics();
+    const ord = {
+      id: 'LIN-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random()*9000),
+      date: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+      plan: yearly ? 'Linéa Pro Annual' : 'Linéa Pro Monthly',
+      amount: yearly ? 4000 : 399,
+      name: $('ordName').value.trim(),
+      email: $('ordEmail').value.trim(),
+      phone: $('ordPhone').value.trim(),
+      pay: $('ordPay').value,
+      utr: $('ordUtr').value.trim(),
+      notes: $('ordNotes').value.trim(),
+      design: $('ordAttachDesign').checked ? `${projectName} (${m.count} entities · Walls ${m.wall} · Footprint ${m.area})` : '',
+      wa
+    };
+    orders.unshift(ord);
+    localStorage.setItem('linea_orders', JSON.stringify(orders));
+    proUnlocked = true; localStorage.setItem('linea_pro', 'true'); refreshTrial();
+    renderOrders();
+    $('ordSuccessHead').textContent = `Order ${ord.id} Recorded · Pro Studio Unlocked`;
+    $('ordMsgPreview').textContent = formatWaMsg(ord);
+    $('waSendNow').href = waLink(ord);
+    $('btnCopyOrder').onclick = () => navigator.clipboard?.writeText(formatWaMsg(ord));
+    $('orderSuccess').style.display = 'block';
+  };
+
+  window.addEventListener('resize', () => { draw2D(); if (window.resize3D) window.resize3D(); });
+  applyTheme(); refreshTrial(); setPlan(false); renderOrders(); syncAll();
+})();
+</script>
+</body>
+</html>
